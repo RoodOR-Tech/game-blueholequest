@@ -189,42 +189,40 @@ export class TitleScene extends Phaser.Scene {
       .setInteractive()
       .on('pointerdown', () => this.turnStoryPage(1));
     const panel = this.add.graphics();
-    panel.fillStyle(COLORS.panel, 0.98).fillRoundedRect(12, 22, 232, 196, 6);
-    panel.lineStyle(3, 0x173f57).strokeRoundedRect(12, 22, 232, 196, 6);
-    panel
-      .lineStyle(1, COLORS.frame, 0.9)
-      .strokeRoundedRect(16, 26, 224, 188, 4);
+    panel.fillStyle(COLORS.panel, 0.98).fillRoundedRect(4, 6, 248, 228, 6);
+    panel.lineStyle(3, 0x173f57).strokeRoundedRect(4, 6, 248, 228, 6);
+    panel.lineStyle(1, COLORS.frame, 0.9).strokeRoundedRect(8, 10, 240, 220, 4);
     const title = this.add
-      .text(128, 36, 'QUEST STORY', {
+      .text(128, 22, 'QUEST STORY', {
         color: '#73ddff',
         fontFamily: 'monospace',
-        fontSize: '10px',
+        fontSize: '11px',
         fontStyle: 'bold',
       })
       .setOrigin(0.5);
     const heading = this.add
-      .text(128, 54, '', {
+      .text(128, 41, '', {
         color: '#f6d77a',
         fontFamily: 'monospace',
-        fontSize: '7px',
+        fontSize: '10px',
         fontStyle: 'bold',
       })
       .setOrigin(0.5)
       .setName('heading');
     const body = this.add
-      .text(26, 66, '', {
+      .text(16, 54, '', {
         color: '#ffffff',
         fontFamily: 'monospace',
-        fontSize: '7px',
-        lineSpacing: 3,
-        wordWrap: { width: 204, useAdvancedWrap: true },
+        fontSize: '11px',
+        lineSpacing: 4,
+        wordWrap: { width: 224, useAdvancedWrap: true },
       })
       .setName('body');
     const footer = this.add
-      .text(128, 206, '', {
+      .text(128, 220, '', {
         color: '#d8edf5',
         fontFamily: 'monospace',
-        fontSize: '6px',
+        fontSize: '8px',
       })
       .setOrigin(0.5)
       .setName('footer');
