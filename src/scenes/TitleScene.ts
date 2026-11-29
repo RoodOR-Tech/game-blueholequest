@@ -8,6 +8,7 @@ import { TouchControls } from '../ui/TouchControls';
 import { HighScoreRepository } from '../game/saves/highScores';
 import { getTeam } from '../content/teams';
 import { sharpenSceneText } from '../app/display';
+import { QUEST_STORY } from '../content/questStory';
 
 const COLORS = {
   ocean: 0x176eb0,
@@ -26,6 +27,8 @@ export class TitleScene extends Phaser.Scene {
   private confirmingNewGame = false;
   private controls?: PhaserInput;
   private inputReady = false;
+  private story?: Phaser.GameObjects.Container;
+  private storyPage = 0;
   private readonly repository = new SaveRepository(window.localStorage);
   private readonly highScores = new HighScoreRepository(window.localStorage);
 
@@ -54,6 +57,20 @@ export class TitleScene extends Phaser.Scene {
     this.controls.update(this.input.gamepad?.getPad(0));
     if (!this.inputReady) return;
     const actions = this.controls.actions;
+    if (this.story) {
+      if (actions.get('cancel').pressed) this.closeStory();
+      else if (actions.get('left').pressed || actions.get('up').pressed)
+        this.turnStoryPage(-1);
+      else if (
+        actions.get('confirm').pressed ||
+        actions.get('jump').pressed ||
+        actions.get('attack').pressed ||
+        actions.get('right').pressed ||
+        actions.get('down').pressed
+      )
+        this.turnStoryPage(1);
+      return;
+    }
     if (actions.get('up').pressed) this.moveSelection(-1);
     if (actions.get('down').pressed) this.moveSelection(1);
     if (actions.get('confirm').pressed || actions.get('jump').pressed)
@@ -61,9 +78,11 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private createMenu(): void {
-    const labels = this.save ? ['CONTINUE', 'NEW GAME'] : ['NEW GAME'];
+    const labels = this.save
+      ? ['CONTINUE', 'NEW GAME', 'QUEST STORY']
+      : ['NEW GAME', 'QUEST STORY'];
     this.add
-      .text(128, 168, 'CHOOSE YOUR PATH', {
+      .text(128, 166, 'CHOOSE YOUR PATH', {
         color: '#d8edf5',
         fontFamily: 'monospace',
         fontSize: '6px',
@@ -72,13 +91,13 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.options = labels.map((label, index) =>
       this.add
-        .text(128, 183 + index * 24, label, {
+        .text(128, 180 + index * 17, label, {
           align: 'center',
           backgroundColor: '#08111d',
           fontFamily: 'monospace',
           fontSize: '9px',
           fontStyle: 'bold',
-          padding: { x: 16, y: 5 },
+          padding: { x: 16, y: 3 },
         })
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true })
@@ -117,8 +136,17 @@ export class TitleScene extends Phaser.Scene {
     this.renderSelection();
   }
 
+  private isStorySelected(): boolean {
+    return this.selectedIndex === this.options.length - 1;
+  }
+
   private activateSelection(): void {
     gameAudio.play('confirm');
+    if (this.isStorySelected()) {
+      this.confirmingNewGame = false;
+      this.openStory();
+      return;
+    }
     sanitizeGamepads(this);
     const continuing = Boolean(this.save) && this.selectedIndex === 0;
     if (continuing) {
@@ -144,12 +172,101 @@ export class TitleScene extends Phaser.Scene {
     });
     if (!this.status || this.confirmingNewGame) return;
     this.status.setText(
-      this.save && this.selectedIndex === 0
-        ? `SCORE ${this.save.stats.score} • ARTIFACTS ${this.save.relics.length}/5 • LIVES ${this.save.resources.lives}/${this.save.resources.maxLives}`
-        : this.save
-          ? 'START OVER WITH A NEW FAMILY TEAM'
-          : 'BEGIN A NEW ROOD HOLIDAY ADVENTURE',
+      this.isStorySelected()
+        ? 'WHY THE FAMILY IS ON THE ROAD'
+        : this.save && this.selectedIndex === 0
+          ? `SCORE ${this.save.stats.score} • ARTIFACTS ${this.save.relics.length}/5 • LIVES ${this.save.resources.lives}/${this.save.resources.maxLives}`
+          : this.save
+            ? 'START OVER WITH A NEW FAMILY TEAM'
+            : 'BEGIN A NEW ROOD HOLIDAY ADVENTURE',
     );
+  }
+
+  private openStory(): void {
+    this.storyPage = 0;
+    const blocker = this.add
+      .rectangle(128, 120, 256, 240, 0x02060c, 0.82)
+      .setInteractive()
+      .on('pointerdown', () => this.turnStoryPage(1));
+    const panel = this.add.graphics();
+    panel.fillStyle(COLORS.panel, 0.98).fillRoundedRect(12, 22, 232, 196, 6);
+    panel.lineStyle(3, 0x173f57).strokeRoundedRect(12, 22, 232, 196, 6);
+    panel
+      .lineStyle(1, COLORS.frame, 0.9)
+      .strokeRoundedRect(16, 26, 224, 188, 4);
+    const title = this.add
+      .text(128, 36, 'QUEST STORY', {
+        color: '#73ddff',
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+    const heading = this.add
+      .text(128, 54, '', {
+        color: '#f6d77a',
+        fontFamily: 'monospace',
+        fontSize: '7px',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setName('heading');
+    const body = this.add
+      .text(26, 66, '', {
+        color: '#ffffff',
+        fontFamily: 'monospace',
+        fontSize: '7px',
+        lineSpacing: 3,
+        wordWrap: { width: 204, useAdvancedWrap: true },
+      })
+      .setName('body');
+    const footer = this.add
+      .text(128, 206, '', {
+        color: '#d8edf5',
+        fontFamily: 'monospace',
+        fontSize: '6px',
+      })
+      .setOrigin(0.5)
+      .setName('footer');
+    this.story = this.add
+      .container(0, 0, [blocker, panel, title, heading, body, footer])
+      .setDepth(100);
+    sharpenSceneText(this);
+    this.renderStoryPage();
+  }
+
+  private turnStoryPage(delta: number): void {
+    const next = this.storyPage + delta;
+    if (next < 0) return;
+    if (next >= QUEST_STORY.length) {
+      this.closeStory();
+      return;
+    }
+    gameAudio.play('select');
+    this.storyPage = next;
+    this.renderStoryPage();
+  }
+
+  private renderStoryPage(): void {
+    if (!this.story) return;
+    const page = QUEST_STORY[this.storyPage];
+    if (!page) return;
+    const last = this.storyPage === QUEST_STORY.length - 1;
+    const text = (name: string) =>
+      this.story!.getByName(name) as Phaser.GameObjects.Text;
+    text('heading').setText(page.heading);
+    text('body').setText(page.body);
+    text('footer').setText(
+      `${this.storyPage + 1}/${QUEST_STORY.length} • ${last ? 'PRESS A TO CLOSE' : 'PRESS A FOR MORE'} • B BACK`,
+    );
+  }
+
+  private closeStory(): void {
+    if (!this.story) return;
+    gameAudio.play('confirm');
+    this.story.destroy();
+    this.story = undefined;
+    this.renderSelection();
   }
 
   private drawHighScores(): void {
