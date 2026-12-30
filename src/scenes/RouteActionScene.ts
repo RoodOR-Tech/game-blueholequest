@@ -73,6 +73,10 @@ const MAGIC_BLESSINGS: readonly {
 ];
 
 const ROUTE_WIDTH = 512;
+/** Degrees from level: one bolt up at flyers, two along the ground. */
+const BUCKSHOT_ANGLES = [-20, 0, 7] as const;
+/** About twice the reach of a normal swing. */
+const BUCKSHOT_RANGE = 110;
 
 export class RouteActionScene extends Phaser.Scene {
   private locationId: BossLocationId = 'hillsboro_west';
@@ -843,58 +847,85 @@ export class RouteActionScene extends Phaser.Scene {
     const swingBottom = body.bottom;
     const strikeY = swingTop + (swingBottom - swingTop) * 0.62;
     this.drawSwing(swingTop, swingBottom);
-    const lanes = this.blessing === 'buckshot' ? [-12, 0, 12] : [0];
-    const hitEnemies = new Set<ActionEnemy>();
-    lanes.forEach((offsetY) => {
-      const burst = this.add
-        .rectangle(startX, strikeY + offsetY, 12, 6, 0xffe47a, 0.95)
-        .setStrokeStyle(1, 0xffffff)
-        .setDepth(15)
-        .setAngle(this.facing * offsetY * 0.7);
-      this.tweens.add({
-        targets: burst,
-        x: endX,
-        y: strikeY + offsetY * 1.7,
-        scaleX: 0.35,
-        alpha: 0,
-        duration: 145,
-        ease: 'Quad.easeOut',
-        onComplete: () => burst.destroy(),
-      });
-      const bounds = new Phaser.Geom.Rectangle(
-        Math.min(startX, endX) - 7,
-        swingTop + offsetY,
-        Math.abs(endX - startX) + 14,
-        swingBottom - swingTop,
-      );
-      const enemy = this.enemies.find(
-        (candidate) =>
-          candidate.sprite.active &&
-          !hitEnemies.has(candidate) &&
-          Phaser.Geom.Intersects.RectangleToRectangle(
-            bounds,
-            candidate.sprite.getBounds(),
-          ),
-      );
-      if (enemy) hitEnemies.add(enemy);
+    const spark = this.add
+      .rectangle(startX, strikeY, 12, 6, 0xffe47a, 0.95)
+      .setStrokeStyle(1, 0xffffff)
+      .setDepth(15);
+    this.tweens.add({
+      targets: spark,
+      x: endX,
+      scaleX: 0.35,
+      alpha: 0,
+      duration: 145,
+      ease: 'Quad.easeOut',
+      onComplete: () => spark.destroy(),
     });
-    hitEnemies.forEach((enemy) => {
-      const result = applyDamage(enemy.health, 1);
-      enemy.health = result.health;
-      if (result.defeated) {
-        enemy.sprite.destroy();
-        if (this.save) {
-          this.save = addScore(
-            this.save,
-            SCORE_VALUES.enemy,
-            new Date().toISOString(),
-          );
-          this.repository.save(this.save);
-          this.refreshHud();
-        }
-        this.message?.setText('CREATURE CLEARED • KEEP MOVING!');
-      }
+    const bounds = new Phaser.Geom.Rectangle(
+      Math.min(startX, endX) - 7,
+      swingTop,
+      Math.abs(endX - startX) + 14,
+      swingBottom - swingTop,
+    );
+    const struck = this.enemyTouching(bounds);
+    if (struck) this.damageEnemy(struck);
+    if (this.blessing === 'buckshot')
+      BUCKSHOT_ANGLES.forEach((angle) =>
+        this.fireMagicBolt(startX, body.center.y, angle),
+      );
+  }
+
+  /** One buckshot bolt: flies past swing range and hits the first creature. */
+  private fireMagicBolt(x: number, y: number, angle: number): void {
+    const radians = Phaser.Math.DegToRad(angle);
+    const bolt = this.add
+      .ellipse(x, y, 13, 6, 0x75d9ff)
+      .setStrokeStyle(2, 0xffffff)
+      .setDepth(16)
+      .setAngle(this.facing * angle);
+    this.tweens.add({
+      targets: bolt,
+      x: x + this.facing * Math.cos(radians) * BUCKSHOT_RANGE,
+      y: y + Math.sin(radians) * BUCKSHOT_RANGE,
+      duration: 380,
+      onUpdate: () => {
+        if (!bolt.active || this.sequenceOver) return;
+        const enemy = this.enemyTouching(bolt.getBounds());
+        if (!enemy) return;
+        bolt.destroy();
+        this.damageEnemy(enemy);
+      },
+      onComplete: () => bolt.destroy(),
     });
+  }
+
+  private enemyTouching(
+    bounds: Phaser.Geom.Rectangle,
+  ): ActionEnemy | undefined {
+    return this.enemies.find(
+      (enemy) =>
+        enemy.sprite.active &&
+        Phaser.Geom.Intersects.RectangleToRectangle(
+          bounds,
+          enemy.sprite.getBounds(),
+        ),
+    );
+  }
+
+  private damageEnemy(enemy: ActionEnemy): void {
+    const result = applyDamage(enemy.health, 1);
+    enemy.health = result.health;
+    if (!result.defeated) return;
+    enemy.sprite.destroy();
+    if (this.save) {
+      this.save = addScore(
+        this.save,
+        SCORE_VALUES.enemy,
+        new Date().toISOString(),
+      );
+      this.repository.save(this.save);
+      this.refreshHud();
+    }
+    this.message?.setText('CREATURE CLEARED • KEEP MOVING!');
   }
 
   /**
